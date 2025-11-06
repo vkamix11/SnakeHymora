@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Snake Menu</title>
+<title>Snake Smooth</title>
 <style>
     body {
         margin:0;
-        background:#000; 
+        background:#000;
         display:flex;
         justify-content:center;
         align-items:center;
@@ -21,11 +21,9 @@
         position:absolute;
         text-align:center;
         color:white;
+        z-index:5;
     }
-    #menu h1 {
-        font-size:40px;
-        margin-bottom:20px;
-    }
+    #menu h1 { font-size:40px; margin-bottom:20px; }
     #startBtn {
         padding:20px 40px;
         background:white;
@@ -50,6 +48,36 @@
         color:white;
         font-size:22px;
         font-weight:bold;
+        z-index:4;
+    }
+
+    /* MOBILNE STEROWANIE */
+    #mobileControls {
+        display:none;
+        position:fixed;
+        bottom:25px;
+        left:50%;
+        transform:translateX(-50%);
+        width:250px;
+        display:grid;
+        grid-template-columns:80px 80px 80px;
+        grid-template-rows:80px 80px 80px;
+        justify-items:center;
+        align-items:center;
+        gap:5px;
+        z-index:4;
+    }
+    .btn {
+        width:70px;
+        height:70px;
+        background:#fff;
+        border-radius:15px;
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        font-size:35px;
+        font-weight:bold;
+        cursor:pointer;
     }
 </style>
 </head>
@@ -63,10 +91,18 @@
 <canvas id="game"></canvas>
 <div id="score">Punkty: 0</div>
 
+<!-- PRZYCISKI MOBILNE -->
+<div id="mobileControls">
+    <div></div><div class="btn" id="up">↑</div><div></div>
+    <div class="btn" id="left">←</div><div></div><div class="btn" id="right">→</div>
+    <div></div><div class="btn" id="down">↓</div><div></div>
+</div>
+
 <script>
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const scoreText = document.getElementById("score");
+const mobileCtrl = document.getElementById("mobileControls");
 
 let size = Math.min(window.innerWidth*0.9, window.innerHeight*0.9);
 canvas.width = size;
@@ -75,141 +111,156 @@ canvas.height = size;
 const tile = 25;
 const grid = Math.floor(size / tile);
 
-// SNAKE obraz
+// GRAFIKA
 const imgSnake = new Image();
 imgSnake.src = "https://files.catbox.moe/aq1xr3.png";
 
-// TU TWOJE JABŁKO
 const imgApple = new Image();
 imgApple.src = "https://files.catbox.moe/ujry5x.jpg";
 
-let snake, dx, dy, apples, score, appleCount, moveTimer, speed;
+// ZMIENNE GRY
+let snake, direction, nextDir, apples, score, appleCount;
+let moveSpeed = 110; // czas w ms między kratkami
+let lastMove = 0;
+
 let gameRunning = false;
 
+// RESET
 function resetGame(){
-    snake = [{x:10, y:10}];
-    dx = 1; dy = 0;
+    snake = [{x:10,y:10, px:10, py:10}];
+    direction = {x:1,y:0};
+    nextDir = {x:1,y:0};
     apples = [];
     score = 0;
     appleCount = 1;
-    moveTimer = 0;
-    speed = 80;
     scoreText.innerText = "Punkty: 0";
     spawnApples();
 }
 
-// spawn jabłek
 function spawnApples(){
     while(apples.length < appleCount){
         apples.push({
             x: Math.floor(Math.random()*grid),
-            y: Math.floor(Math.random()*grid),
+            y: Math.floor(Math.random()*grid)
         });
     }
 }
 
-// update pozycji
-function update(){
-    const head = {x: snake[0].x + dx, y: snake[0].y + dy};
+// UPDATE LOGICZNY (co "krok")
+function step(){
+    const head = snake[0];
+    direction = nextDir;
 
-    // wrap
-    if(head.x < 0) head.x = grid-1;
-    if(head.y < 0) head.y = grid-1;
-    if(head.x >= grid) head.x = 0;
-    if(head.y >= grid) head.y = 0;
+    let newX = head.x + direction.x;
+    let newY = head.y + direction.y;
 
-    snake.unshift(head);
+    if(newX<0) newX = grid-1;
+    if(newY<0) newY = grid-1;
+    if(newX>=grid) newX = 0;
+    if(newY>=grid) newY = 0;
+
+    snake.unshift({x:newX, y:newY, px:head.x, py:head.y});
 
     let ate = false;
     for(let i=0;i<apples.length;i++){
-        if(head.x===apples[i].x && head.y===apples[i].y){
+        if(newX===apples[i].x && newY===apples[i].y){
             apples.splice(i,1);
             score++;
             appleCount = 1 + Math.floor(score/3);
-            scoreText.innerText = "Punkty: " + score;
+            scoreText.innerText = "Punkty: "+score;
             ate = true;
             break;
         }
     }
-
     if(!ate) snake.pop();
     spawnApples();
 
-    // kolizja z samym sobą
     for(let i=1;i<snake.length;i++){
-        if(head.x===snake[i].x && head.y===snake[i].y){
+        if(newX===snake[i].x && newY===snake[i].y){
             resetGame();
         }
     }
 }
 
-// rysowanie
-function draw(){
+// RYSOWANIE PŁYNNE (interpolacja)
+function draw(progress){
     ctx.fillStyle="#A8FF8A";
     ctx.fillRect(0,0,canvas.width,canvas.height);
 
-    // biała siatka
-    ctx.strokeStyle="rgba(255,255,255,0.4)";
+    // siatka
+    ctx.strokeStyle="rgba(255,255,255,0.35)";
     for(let i=0;i<grid;i++){
         ctx.beginPath();
-        ctx.moveTo(i*tile, 0);
-        ctx.lineTo(i*tile, canvas.height);
+        ctx.moveTo(i*tile,0);
+        ctx.lineTo(i*tile,canvas.height);
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.moveTo(0, i*tile);
-        ctx.lineTo(canvas.width, i*tile);
+        ctx.moveTo(0,i*tile);
+        ctx.lineTo(canvas.width,i*tile);
         ctx.stroke();
     }
 
+    // jabłka
     apples.forEach(a=>{
         ctx.drawImage(imgApple, a.x*tile, a.y*tile, tile, tile);
     });
 
-    snake.forEach(s=>{
-        ctx.drawImage(imgSnake, s.x*tile, s.y*tile, tile, tile);
+    // snake z interpolacją
+    snake.forEach((s,i)=>{
+        let interpX = s.px + (s.x - s.px) * progress;
+        let interpY = s.py + (s.y - s.py) * progress;
+        ctx.drawImage(imgSnake, interpX*tile, interpY*tile, tile, tile);
     });
 }
 
-// 144FPS
+// 144FPS LOOP
 let lastTime = performance.now();
-let targetFPS = 144;
-let frameInterval = 1000/targetFPS;
-
-function gameLoop(time){
+function loop(time){
     if(!gameRunning) return;
-    const delta = time - lastTime;
 
-    if(delta >= frameInterval){
-        moveTimer += delta;
-        if(moveTimer > speed){
-            update();
-            moveTimer = 0;
-        }
-        draw();
-        lastTime = time;
+    const delta = time - lastTime;
+    lastTime = time;
+
+    lastMove += delta;
+    let progress = Math.min(lastMove / moveSpeed, 1);
+
+    if(progress >= 1){
+        lastMove = 0;
+        snake.forEach(s => { s.px = s.x; s.py = s.y; });
+        step();
+        progress = 0;
     }
-    requestAnimationFrame(gameLoop);
+
+    draw(progress);
+    requestAnimationFrame(loop);
 }
 
-// start
+// START
 document.getElementById("startBtn").onclick = ()=>{
     document.getElementById("menu").style.display="none";
     canvas.style.display="block";
     scoreText.style.display="block";
+    mobileCtrl.style.display="grid"; // włącz mobilne sterowanie
 
     resetGame();
     gameRunning = true;
-    requestAnimationFrame(gameLoop);
+    requestAnimationFrame(loop);
 };
 
-// sterowanie
-document.addEventListener("keydown", (e)=>{
-    if(e.key==="ArrowUp" && dy!=1){dx=0;dy=-1;}
-    if(e.key==="ArrowDown" && dy!=-1){dx=0;dy=1;}
-    if(e.key==="ArrowLeft" && dx!=1){dx=-1;dy=0;}
-    if(e.key==="ArrowRight" && dx!=-1){dx=1;dy=0;}
+// KLAWIATURA
+document.addEventListener("keydown", e=>{
+    if(e.key==="ArrowUp" && direction.y!==1) nextDir={x:0,y:-1};
+    if(e.key==="ArrowDown" && direction.y!==-1) nextDir={x:0,y:1};
+    if(e.key==="ArrowLeft" && direction.x!==1) nextDir={x:-1,y:0};
+    if(e.key==="ArrowRight" && direction.x!==-1) nextDir={x:1,y:0};
 });
+
+// MOBILNE PRZYCISKI
+document.getElementById("up").onclick   = ()=>{ if(direction.y!==1) nextDir={x:0,y:-1}; };
+document.getElementById("down").onclick = ()=>{ if(direction.y!==-1) nextDir={x:0,y:1}; };
+document.getElementById("left").onclick = ()=>{ if(direction.x!==1) nextDir={x:-1,y:0}; };
+document.getElementById("right").onclick= ()=>{ if(direction.x!==-1) nextDir={x:1,y:0}; };
 </script>
 </body>
 </html>
