@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Menu</title>
+<style>
+    body {
+        margin:0;
+        background:#000; 
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        height:100vh;
+        font-family:Arial, sans-serif;
+        user-select:none;
+        overflow:hidden;
+    }
+
+    #menu {
+        position:absolute;
+        text-align:center;
+        color:white;
+    }
+    #menu h1 {
+        font-size:40px;
+        margin-bottom:20px;
+    }
+    #startBtn {
+        padding:20px 40px;
+        background:white;
+        border-radius:10px;
+        color:black;
+        font-size:24px;
+        font-weight:bold;
+        cursor:pointer;
+    }
+
+    canvas {
+        display:none;
+        background:#A8FF8A;
+        border:4px solid #fff;
+    }
+
+    #score {
+        display:none;
+        position:fixed;
+        top:10px;
+        left:10px;
+        color:white;
+        font-size:22px;
+        font-weight:bold;
+    }
+</style>
+</head>
+<body>
+
+<div id="menu">
+    <h1>SNAKE</h1>
+    <div id="startBtn">ROZPOCZNIJ GRĘ</div>
+</div>
+
+<canvas id="game"></canvas>
+<div id="score">Punkty: 0</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const scoreText = document.getElementById("score");
+
+let size = Math.min(window.innerWidth*0.9, window.innerHeight*0.9);
+canvas.width = size;
+canvas.height = size;
+
+const tile = 25;
+const grid = Math.floor(size / tile);
+
+// SNAKE obraz
+const imgSnake = new Image();
+imgSnake.src = "https://files.catbox.moe/aq1xr3.png";
+
+// TU TWOJE JABŁKO
+const imgApple = new Image();
+imgApple.src = "https://files.catbox.moe/ujry5x.jpg";
+
+let snake, dx, dy, apples, score, appleCount, moveTimer, speed;
+let gameRunning = false;
+
+function resetGame(){
+    snake = [{x:10, y:10}];
+    dx = 1; dy = 0;
+    apples = [];
+    score = 0;
+    appleCount = 1;
+    moveTimer = 0;
+    speed = 80;
+    scoreText.innerText = "Punkty: 0";
+    spawnApples();
+}
+
+// spawn jabłek
+function spawnApples(){
+    while(apples.length < appleCount){
+        apples.push({
+            x: Math.floor(Math.random()*grid),
+            y: Math.floor(Math.random()*grid),
+        });
+    }
+}
+
+// update pozycji
+function update(){
+    const head = {x: snake[0].x + dx, y: snake[0].y + dy};
+
+    // wrap
+    if(head.x < 0) head.x = grid-1;
+    if(head.y < 0) head.y = grid-1;
+    if(head.x >= grid) head.x = 0;
+    if(head.y >= grid) head.y = 0;
+
+    snake.unshift(head);
+
+    let ate = false;
+    for(let i=0;i<apples.length;i++){
+        if(head.x===apples[i].x && head.y===apples[i].y){
+            apples.splice(i,1);
+            score++;
+            appleCount = 1 + Math.floor(score/3);
+            scoreText.innerText = "Punkty: " + score;
+            ate = true;
+            break;
+        }
+    }
+
+    if(!ate) snake.pop();
+    spawnApples();
+
+    // kolizja z samym sobą
+    for(let i=1;i<snake.length;i++){
+        if(head.x===snake[i].x && head.y===snake[i].y){
+            resetGame();
+        }
+    }
+}
+
+// rysowanie
+function draw(){
+    ctx.fillStyle="#A8FF8A";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // biała siatka
+    ctx.strokeStyle="rgba(255,255,255,0.4)";
+    for(let i=0;i<grid;i++){
+        ctx.beginPath();
+        ctx.moveTo(i*tile, 0);
+        ctx.lineTo(i*tile, canvas.height);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, i*tile);
+        ctx.lineTo(canvas.width, i*tile);
+        ctx.stroke();
+    }
+
+    apples.forEach(a=>{
+        ctx.drawImage(imgApple, a.x*tile, a.y*tile, tile, tile);
+    });
+
+    snake.forEach(s=>{
+        ctx.drawImage(imgSnake, s.x*tile, s.y*tile, tile, tile);
+    });
+}
+
+// 144FPS
+let lastTime = performance.now();
+let targetFPS = 144;
+let frameInterval = 1000/targetFPS;
+
+function gameLoop(time){
+    if(!gameRunning) return;
+    const delta = time - lastTime;
+
+    if(delta >= frameInterval){
+        moveTimer += delta;
+        if(moveTimer > speed){
+            update();
+            moveTimer = 0;
+        }
+        draw();
+        lastTime = time;
+    }
+    requestAnimationFrame(gameLoop);
+}
+
+// start
+document.getElementById("startBtn").onclick = ()=>{
+    document.getElementById("menu").style.display="none";
+    canvas.style.display="block";
+    scoreText.style.display="block";
+
+    resetGame();
+    gameRunning = true;
+    requestAnimationFrame(gameLoop);
+};
+
+// sterowanie
+document.addEventListener("keydown", (e)=>{
+    if(e.key==="ArrowUp" && dy!=1){dx=0;dy=-1;}
+    if(e.key==="ArrowDown" && dy!=-1){dx=0;dy=1;}
+    if(e.key==="ArrowLeft" && dx!=1){dx=-1;dy=0;}
+    if(e.key==="ArrowRight" && dx!=-1){dx=1;dy=0;}
+});
+</script>
+</body>
+</html>
